@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Contraseña y código de recuperación</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:#0a2540;color:#0a2540}
+.c{background:#fff;border-radius:16px;padding:26px;width:min(440px,92vw);margin:20px 0}h1{margin:0 0 6px;font-size:20px}h2{font-size:16px;margin:18px 0 4px}p{color:#5b6b7b;font-size:13.5px;margin:0 0 10px}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}input{width:100%;padding:10px 12px;border:1px solid #c9d3dd;border-radius:9px;font-size:15px}
+button{margin-top:14px;width:100%;padding:11px;border:0;border-radius:10px;background:#ff5c8a;color:#fff;font-size:15px;font-weight:700;cursor:pointer}button.sec{background:#0a2540}
+.msg{margin-top:10px;font-size:14px;min-height:20px}.ok{color:#1e7d32}.bad{color:#c0392b}
+.code{font:700 22px/1.4 monospace;letter-spacing:1px;background:#fff6d6;border:2px dashed #e0a800;border-radius:10px;padding:12px;text-align:center;margin:10px 0;word-break:break-all}
+a{color:#0a58ca}</style></head><body>
+<div class="c">
+<h1>🔐 Contraseña y código de recuperación</h1>
+<div id="paso1">
+<p>Primero demuestra que eres tú: con tu contraseña actual o, si la has olvidado, con tu código de recuperación.</p>
+<label for="em">Correo</label><input id="em" type="email" autocomplete="username">
+<label for="pw">Contraseña actual <small style="font-weight:400">(o deja vacío y usa el código)</small></label><input id="pw" type="password" autocomplete="current-password">
+<label for="rc">Código de recuperación <small style="font-weight:400">(solo si no recuerdas la contraseña)</small></label><input id="rc" type="text" autocomplete="off" style="font-family:monospace">
+<button id="b1">Continuar</button><div class="msg" id="m1" role="status"></div>
+</div>
+<div id="paso2" hidden>
+<h2>Cambiar la contraseña</h2>
+<label for="n1">Contraseña nueva (mínimo 12 caracteres)</label><input id="n1" type="password" autocomplete="new-password">
+<label for="n2">Repite la contraseña nueva</label><input id="n2" type="password" autocomplete="new-password">
+<button id="b2">Guardar contraseña nueva</button>
+<h2>Código de recuperación</h2>
+<p>Sirve para entrar si olvidas la contraseña. Crea uno, apúntalo en papel o en tu gestor de contraseñas y guárdalo en un sitio seguro: solo se muestra una vez. Al crear uno nuevo, el anterior deja de valer.</p>
+<button id="b3" class="sec">Crear código de recuperación nuevo</button>
+<div id="cod" hidden><div class="code" id="codv"></div></div>
+<div class="msg" id="m2" role="status"></div>
+</div>
+<p style="margin-top:16px;text-align:center"><a href="./">Volver al mapa</a></p>
+</div>
+<script>
+const enc=new TextEncoder();const B=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+const normCode=c=>c.toUpperCase().replace(/[^A-Z0-9]/g,'');
+let L=null,PK=null,EM='';
+async function kek(email,secret,salt,iter,uso){const base=await crypto.subtle.importKey('raw',enc.encode(email.trim().toLowerCase()+'\n'+secret),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt:typeof salt==='string'?B(salt):salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,[uso]);}
+async function llaveActual(){const loc=localStorage.getItem('llaveMapa');const t=await (await fetch('./index.html?x='+Date.now(),{cache:'no-store'})).text();
+ const m=t.match(/\/\*PAYLOAD\*\/(\{.*\})/);const pub=m?JSON.parse(m[1]).llave:null;
+ if(loc&&localStorage.getItem('llavePendiente')==='1')return JSON.parse(loc);return pub;}
+async function envolver(secret,iter){const salt=crypto.getRandomValues(new Uint8Array(16)),ivp=crypto.getRandomValues(new Uint8Array(12));
+ const k=await kek(EM,secret,salt,iter,'encrypt');return {salt:b64(salt),ivp:b64(ivp),priv:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv:ivp},k,PK))};}
+function guardar(msg){L.v=1;localStorage.setItem('llaveMapa',JSON.stringify(L));localStorage.setItem('llavePendiente','1');
+ const m=document.getElementById('m2');m.className='msg ok';m.textContent=msg+' El cambio se publica solo esta noche (o díselo a Claude para publicarlo ya). Hasta entonces sigue valiendo lo anterior.';}
+document.getElementById('b1').onclick=async()=>{const m=document.getElementById('m1');m.className='msg';m.textContent='Comprobando…';
+ try{L=await llaveActual();if(!L||!L.pub)throw 0;EM=document.getElementById('em').value.trim().toLowerCase();const pw=document.getElementById('pw').value,rc=normCode(document.getElementById('rc').value);
+  if(pw){const k=await kek(EM,pw,L.salt,L.iter,'decrypt');PK=await crypto.subtle.decrypt({name:'AES-GCM',iv:B(L.ivp)},k,B(L.priv));}
+  else{if(!L.rec||!rc)throw 0;const k=await kek(EM,rc,L.rec.salt,L.iter,'decrypt');PK=await crypto.subtle.decrypt({name:'AES-GCM',iv:B(L.rec.ivp)},k,B(L.rec.priv));}
+  document.getElementById('pw').value='';document.getElementById('rc').value='';document.getElementById('paso1').hidden=true;document.getElementById('paso2').hidden=false;
+ }catch(e){await new Promise(r=>setTimeout(r,1000));m.className='msg bad';m.textContent='Correo, contraseña o código incorrectos.';}};
+document.getElementById('b2').onclick=async()=>{const a=document.getElementById('n1').value,b=document.getElementById('n2').value,m=document.getElementById('m2');
+ if(a!==b){m.className='msg bad';m.textContent='Las contraseñas no coinciden.';return;}if(a.length<12){m.className='msg bad';m.textContent='Mínimo 12 caracteres.';return;}
+ Object.assign(L,await envolver(a,L.iter));document.getElementById('n1').value=document.getElementById('n2').value='';guardar('Contraseña nueva guardada.');};
+document.getElementById('b3').onclick=async()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const r=crypto.getRandomValues(new Uint8Array(24));
+ const code=[...r].map(x=>A[x%32]).join('').match(/.{4}/g).join('-');L.rec=await envolver(normCode(code),L.iter);
+ document.getElementById('codv').textContent=code;document.getElementById('cod').hidden=false;guardar('Código de recuperación creado: apúntalo ahora.');};
+</script></body></html>
