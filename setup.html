@@ -11,7 +11,7 @@ button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:10px;backg
 <label for="em">Correo</label><input id="em" type="email" autocomplete="username" required>
 <label for="p1">Contraseña nueva</label><input id="p1" type="password" autocomplete="new-password" minlength="12" required>
 <label for="p2">Repite la contraseña</label><input id="p2" type="password" autocomplete="new-password" minlength="12" required>
-<button>Crear llave</button><div id="st" role="status"></div></form>
+<button>Crear llave</button><div id="st" role="status"></div><div id="out" hidden><label for="lk">Llave cifrada (no contiene tu contraseña; puedes copiarla y pegarla en el chat de Claude)</label><textarea id="lk" readonly style="width:100%;height:90px;font:11px monospace;border:1px solid #c9d3dd;border-radius:8px"></textarea><button type="button" id="cp">Copiar llave</button></div></form>
 <script>
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));const enc=new TextEncoder();
 document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const st=document.getElementById('st');
@@ -25,6 +25,6 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
  const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
  const priv=await crypto.subtle.encrypt({name:'AES-GCM',iv:ivp},k,await crypto.subtle.exportKey('pkcs8',kp.privateKey));
  window.LLAVE={v:1,iter,salt:b64(salt),ivp:b64(ivp),priv:b64(priv),pub:b64(await crypto.subtle.exportKey('spki',kp.publicKey))};
- document.getElementById('p1').value=document.getElementById('p2').value='';try{localStorage.setItem('llaveMapa',JSON.stringify(window.LLAVE));}catch(e){}
- st.className='ok';st.textContent='Llave creada y guardada en este navegador. Ya puedes decirle a Claude «hecho».';});
+ document.getElementById('p1').value=document.getElementById('p2').value='';try{localStorage.setItem('llaveMapa',JSON.stringify(window.LLAVE));localStorage.setItem('llavePendiente','1');}catch(e){}
+ document.getElementById('lk').value=JSON.stringify(window.LLAVE);document.getElementById('out').hidden=false;document.getElementById('cp').onclick=()=>{navigator.clipboard.writeText(document.getElementById('lk').value);document.getElementById('cp').textContent='Copiada ✓';};st.className='ok';st.textContent='Llave creada y guardada en este navegador. Cópiala con el botón y pégala en el chat de Claude.';});
 </script></body></html>
