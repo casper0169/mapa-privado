@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Acceso privado</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(160deg,#0a2540,#13406b);color:#0a2540}
+form{background:#fff;border-radius:16px;box-shadow:0 20px 50px #0006;padding:28px 26px;width:min(380px,92vw)}
+h1{margin:0 0 4px;font-size:21px}p.s{margin:0 0 18px;color:#5b6b7b;font-size:13.5px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+input[type=email],input[type=password]{width:100%;padding:11px 12px;border:1px solid #c9d3dd;border-radius:9px;font-size:15px}
+input:focus{outline:2px solid #ff5c8a;border-color:transparent}
+.rm{display:flex;gap:8px;align-items:center;font-weight:400;margin-top:14px}
+button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:10px;background:#ff5c8a;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.err{color:#c0392b;font-size:13.5px;min-height:20px;margin-top:10px}
+.lock{font-size:30px}
+</style></head><body>
+<form id="f" autocomplete="on">
+<div class="lock">🔒</div><h1>Acceso privado</h1><p class="s">Contenido cifrado. Solo se abre con el correo y la contraseña de su dueño.</p>
+<label for="em">Correo</label><input id="em" type="email" autocomplete="username" required>
+<label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required>
+<label class="rm"><input type="checkbox" id="rm"> Mantener la sesión en este navegador</label>
+<button id="go">Entrar</button><div class="err" id="er" role="alert"></div>
+</form>
+<script>
+const P=/*PAYLOAD*/null;
+const B=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const enc=new TextEncoder(),SK='pisosKey';
+async function kek(email,pw,salt,iter){const base=await crypto.subtle.importKey('raw',enc.encode(email.trim().toLowerCase()+'\n'+pw),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt:B(salt),iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);}
+async function open_(priv){
+ const k=await crypto.subtle.unwrapKey('raw',B(P.ek),priv,{name:'RSA-OAEP'},{name:'AES-GCM'},false,['decrypt']);
+ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:B(P.iv)},k,B(P.ct));
+ const html=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ const out='<button onclick="localStorage.removeItem(\''+SK+'\');sessionStorage.removeItem(\''+SK+'\');location.reload()" style="position:fixed;top:12px;right:12px;z-index:99999;border:0;border-radius:8px;padding:6px 10px;background:#0a2540;color:#fff;font:12px system-ui;cursor:pointer;opacity:.85" title="Cerrar sesión">🔒 Salir</button>';
+ document.open();document.write(html.replace(/<\/body>/i,out+'</body>'));document.close();}
+async function privFromJwk(j){return crypto.subtle.importKey('jwk',j,{name:'RSA-OAEP',hash:'SHA-256'},true,['unwrapKey'])}
+(async()=>{if(!P){document.getElementById('er').textContent='Todavía no hay contenido publicado.';return;}
+ const s=localStorage.getItem(SK)||sessionStorage.getItem(SK);
+ if(s){try{await open_(await privFromJwk(JSON.parse(s)));return;}catch(e){localStorage.removeItem(SK);sessionStorage.removeItem(SK);}}})();
+document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const b=document.getElementById('go'),er=document.getElementById('er');
+ b.disabled=true;b.textContent='Comprobando…';er.textContent='';
+ try{const L=P.llave,k=await kek(document.getElementById('em').value,document.getElementById('pw').value,L.salt,L.iter);
+  const pk=await crypto.subtle.decrypt({name:'AES-GCM',iv:B(L.ivp)},k,B(L.priv));
+  const priv=await crypto.subtle.importKey('pkcs8',pk,{name:'RSA-OAEP',hash:'SHA-256'},true,['unwrapKey']);
+  const j=JSON.stringify(await crypto.subtle.exportKey('jwk',priv));
+  (document.getElementById('rm').checked?localStorage:sessionStorage).setItem(SK,j);
+  await open_(priv);
+ }catch(x){await new Promise(r=>setTimeout(r,1200));er.textContent='Correo o contraseña incorrectos.';b.disabled=false;b.textContent='Entrar';}});
+</script></body></html>
