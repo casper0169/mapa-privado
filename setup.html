@@ -25,6 +25,6 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
  const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
  const priv=await crypto.subtle.encrypt({name:'AES-GCM',iv:ivp},k,await crypto.subtle.exportKey('pkcs8',kp.privateKey));
  window.LLAVE={v:1,iter,salt:b64(salt),ivp:b64(ivp),priv:b64(priv),pub:b64(await crypto.subtle.exportKey('spki',kp.publicKey))};
- document.getElementById('p1').value=document.getElementById('p2').value='';
- st.className='ok';st.textContent='Llave creada. Ya puedes decirle a Claude que la guarde y publique el mapa.';});
+ document.getElementById('p1').value=document.getElementById('p2').value='';try{localStorage.setItem('llaveMapa',JSON.stringify(window.LLAVE));}catch(e){}
+ st.className='ok';st.textContent='Llave creada y guardada en este navegador. Ya puedes decirle a Claude «hecho».';});
 </script></body></html>
